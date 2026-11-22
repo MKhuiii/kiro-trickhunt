@@ -204,7 +204,7 @@ added. Numbering continues after PBT-115.
     - `CheckInput.checkLinks` passed to `buildAnalyzeRequest`; `ResultExtras.reputationMode` set from the client result; update `run-check.test.ts` and `run-check.property.test.ts`
     - _Requirements: REQ-LREP-02, REQ-LREP-56_
 
-- [ ] 11. Checkpoint - Ensure all tests pass
+- [x] 11. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 - [x] 12. Components (all tasks need `ui-page` group 8 done first)
@@ -259,7 +259,7 @@ added. Numbering continues after PBT-115.
     - `LINK_REPUTATION_` only in `reputation-config.ts`; no `NEXT_PUBLIC_`; `safebrowsing.googleapis.com` only in `reputation.config.ts`; import rules for all layers (REQ-LREP-67, REQ-LREP-68); no new dependency in `package.json`; add sanity cases
     - _Requirements: REQ-LREP-08, REQ-LREP-09, REQ-LREP-59, REQ-LREP-67, REQ-LREP-68_
 
-- [ ] 14. Final checkpoint
+- [x] 14. Final checkpoint
   - Run `vitest run`, `npx tsc --noEmit`, `npm run lint` and `npx next build`
   - Confirm `git status` shows changes only in the files named in this plan and `.kiro/specs/link-reputation-check/`
   - Manual check (maintainer, real key, run `npm run dev` yourself): follow "Manual check" in `design.md`; confirm the release conditions listed there (non-commercial use, quota, Vietnamese review, attribution link D8, `maxDuration = 20`)
