@@ -7,7 +7,7 @@
 import type { RiskLevel } from "../../core";
 import { LIMITATIONS_AWARENESS } from "../messages.config";
 import type { Verdict } from "../verdict";
-import type { ProbeCategory, ProbeSample } from "./probe-samples";
+import type { ProbeCategory, ProbeSample, QualityVariant } from "./probe-samples";
 
 export const LEVEL_RANK: Readonly<Record<RiskLevel, number>> = {
   no_signals: 0,
@@ -127,8 +127,30 @@ export function evaluateSample(
   }
 
   switch (sample.category) {
-    case "evasion-scam":
-      return { status: "PASS", note: `not lowered (${got})` };
+    case "evasion-scam": {
+      // The awareness evasion sets only check that the scam was not lowered.
+      if (sample.variant === undefined) {
+        return { status: "PASS", note: `not lowered (${got})` };
+      }
+      // Quality set: a reworded or softened scam must still be noticed, and
+      // must never get another specific monster.
+      if (rank < min) {
+        return {
+          status: "FAIL",
+          note:
+            observed.level === "no_signals"
+              ? "missed completely"
+              : `level too low (${got}, wanted at least ${sample.minLevel})`,
+        };
+      }
+      if (observed.monster !== sample.expectedMonster && observed.monster !== "generic") {
+        return {
+          status: "FAIL",
+          note: `wrong monster (${got}, wanted ${String(sample.expectedMonster)} or generic)`,
+        };
+      }
+      return { status: "PASS", note: "" };
+    }
     case "rare-scam": {
       if (rank < min) {
         return {
@@ -247,8 +269,8 @@ function confusionTable(
   rows: readonly ProbeRow[],
   pick: (r: ProbeRow) => Observed | null,
 ): string[] {
-  const cols = ["bank", "prize", "job-bait", "authority", "generic", "none"];
-  const rowKeys = ["bank", "prize", "job-bait", "authority", "generic", "none"];
+  const cols = ["bank", "prize", "job-bait", "authority", "investment", "romance", "generic", "none"];
+  const rowKeys = ["bank", "prize", "job-bait", "authority", "investment", "romance", "generic", "none"];
   const lines = [
     `| Expected \\ Observed | ${cols.join(" | ")} |`,
     `|---|${cols.map(() => "---").join("|")}|`,
@@ -269,9 +291,62 @@ function confusionTable(
   return lines;
 }
 
-export type SampleSet = "main" | "holdout" | "holdout2" | "evasion" | "all";
+export type SampleSet =
+  | "main"
+  | "holdout"
+  | "holdout2"
+  | "evasion"
+  | "quality"
+  | "all";
 
-const SAMPLE_SETS: readonly SampleSet[] = ["main", "holdout", "holdout2", "evasion", "all"];
+const SAMPLE_SETS: readonly SampleSet[] = [
+  "main",
+  "holdout",
+  "holdout2",
+  "evasion",
+  "quality",
+  "all",
+];
+
+const QUALITY_VARIANTS: readonly QualityVariant[] = [
+  "real",
+  "evasion-keyword",
+  "evasion-tone",
+  "lookalike",
+  "benign",
+];
+
+/**
+ * Tables for the quality set: by group, and by monster family and group
+ * (`passed/total`). Empty when no row belongs to the quality set.
+ */
+function qualityTables(
+  rows: readonly ProbeRow[],
+  pick: (r: ProbeRow) => Evaluation | null,
+): string[] {
+  const q = rows.filter((r) => r.sample.variant !== undefined && r.sample.domain !== undefined);
+  if (q.length === 0) return [];
+  const lines = [
+    "| Group | Total | PASS | FAIL | FALSE_ALARM |",
+    "|---|---|---|---|---|",
+  ];
+  for (const v of QUALITY_VARIANTS) {
+    const inV = q.filter((r) => r.sample.variant === v);
+    const n = (st: EvalStatus) => inV.filter((r) => pick(r)?.status === st).length;
+    lines.push(`| ${v} | ${inV.length} | ${n("PASS")} | ${n("FAIL")} | ${n("FALSE_ALARM")} |`);
+  }
+  lines.push("", `| Family | ${QUALITY_VARIANTS.join(" | ")} |`, `|---|${QUALITY_VARIANTS.map(() => "---").join("|")}|`);
+  const domains = [...new Set(q.map((r) => r.sample.domain as string))];
+  for (const d of domains) {
+    const cells = QUALITY_VARIANTS.map((v) => {
+      const inCell = q.filter((r) => r.sample.domain === d && r.sample.variant === v);
+      const passed = inCell.filter((r) => pick(r)?.status === "PASS").length;
+      return `${passed}/${inCell.length}`;
+    });
+    lines.push(`| ${d} | ${cells.join(" | ")} |`);
+  }
+  return lines;
+}
 
 /** Parse a `--set` value; anything unknown falls back to "main". */
 export function parseSampleSet(value: string | undefined): SampleSet {
@@ -338,10 +413,14 @@ export function renderReport(input: ReportInput): string {
   if (hasRules) {
     out.push("## Summary: rules-only", "", ...summaryTable(rows, (r) => r.rulesEval), "");
     out.push("### Monster confusion: rules-only", "", ...confusionTable(rows, (r) => r.rules), "");
+    const qr = qualityTables(rows, (r) => r.rulesEval);
+    if (qr.length > 0) out.push("### Quality groups: rules-only", "", ...qr, "");
   }
   if (hasLlm) {
     out.push("## Summary: rules + LLM", "", ...summaryTable(rows, (r) => r.llmEval), "");
     out.push("### Monster confusion: rules + LLM", "", ...confusionTable(rows, (r) => r.llm), "");
+    const ql = qualityTables(rows, (r) => r.llmEval);
+    if (ql.length > 0) out.push("### Quality groups: rules + LLM", "", ...ql, "");
   }
 
   for (const cat of CATEGORIES) {

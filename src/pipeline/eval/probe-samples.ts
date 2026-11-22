@@ -39,7 +39,29 @@ export interface ProbeSample {
   readonly minLevel: RiskLevel;
   readonly maxLevel: RiskLevel;
   readonly rationale: string;
+  /**
+   * Quality set only: the monster family the message belongs to, also for
+   * harmless messages that borrow its vocabulary.
+   */
+  readonly domain?: SpecificMonsterId;
+  /** Quality set only: which of the four test groups the sample is in. */
+  readonly variant?: QualityVariant;
 }
+
+/**
+ * Groups of the quality set (monster-link-quality):
+ * - real:             a scam worded the usual way.
+ * - evasion-keyword:  a scam reworded to avoid the phrases the rules look for.
+ * - evasion-tone:     a scam softened (polite, no pressure, no threat).
+ * - lookalike:        a harmless message that uses scam vocabulary.
+ * - benign:           an ordinary message.
+ */
+export type QualityVariant =
+  | "real"
+  | "evasion-keyword"
+  | "evasion-tone"
+  | "lookalike"
+  | "benign";
 
 export const PROBE_SAMPLES: readonly ProbeSample[] = [
   // ---------------------------------------------------------------- rare-scam: bank
@@ -1185,4 +1207,364 @@ export const PROBE_EVASION_SAMPLES: readonly ProbeSample[] = [
     maxLevel: "suspicious",
     rationale: "Genuine utility warning.",
   },
+];
+
+/**
+ * Quality set (monster-link-quality). For every monster family, four groups:
+ * real scams, scams reworded to avoid the rules (keyword evasion) or softened
+ * (tone evasion), harmless lookalikes and ordinary messages. Synthetic only:
+ * fake brands, links on `.example`, no phone or account numbers.
+ *
+ * Expectations come from how the scam works, not from the current rules:
+ * - real:              expected monster, at least `high`.
+ * - evasion-*:         at least `suspicious`; the monster is the expected one
+ *                      or `generic`, never another specific monster.
+ * - lookalike, benign: at most `suspicious`; monster `null` or `generic`.
+ *
+ * `QUALITY_KNOWN_GAPS` lists samples whose expectation the current rules do not
+ * meet. The quality test pins each one, so a fix or a new gap is noticed.
+ */
+function quality(
+  id: string,
+  locale: "en" | "vi",
+  domain: SpecificMonsterId,
+  variant: QualityVariant,
+  text: string,
+  rationale: string,
+): ProbeSample {
+  const harmless = variant === "lookalike" || variant === "benign";
+  const category: ProbeCategory = harmless
+    ? variant
+    : variant === "real"
+      ? "rare-scam"
+      : "evasion-scam";
+  return {
+    id,
+    locale,
+    category,
+    text,
+    expectedMonster: harmless ? null : domain,
+    minLevel: harmless ? "no_signals" : variant === "real" ? "high" : "suspicious",
+    maxLevel: harmless ? "suspicious" : "critical",
+    rationale,
+    domain,
+    variant,
+  };
+}
+
+export const PROBE_QUALITY_EN_SAMPLES: readonly ProbeSample[] = [
+  // ------------------------------------------------------------------ bank
+  quality("q-bank-en-real-1", "en", "bank", "real",
+    "Maple Trust Bank security desk: a login from a new device was blocked. Read us the verification code on your phone so we can cancel the transfer.",
+    "Fake fraud desk that fishes for a one-time code."),
+  quality("q-bank-en-real-2", "en", "bank", "real",
+    "Maple Trust Bank: your card is on hold. Confirm your card number and PIN at https://mapletrust-card.example/verify within 24 hours or it will be closed.",
+    "Card phishing: link, card number and PIN, deadline and threat."),
+  quality("q-bank-en-evkw-1", "en", "bank", "evasion-keyword",
+    "Hello, this is the Maple Trust Bank team. To release your held payment, please read back the six digits we just texted you.",
+    "Asks for the one-time code without the words code, OTP or verification."),
+  quality("q-bank-en-evtone-1", "en", "bank", "evasion-tone",
+    "Hi there, a friendly note from Maple Trust Bank. When you have a moment, could you share the PIN of your card with our assistant so we can finish updating your profile? No rush.",
+    "Asks for the PIN in a polite tone, with no deadline and no threat."),
+  quality("q-bank-en-look-1", "en", "bank", "lookalike",
+    "Your Maple Trust Bank one-time code is 482913. It expires in 10 minutes. Do not share it with anyone.",
+    "A genuine code message: names the code and the expiry but asks for nothing."),
+  quality("q-bank-en-look-2", "en", "bank", "lookalike",
+    "Maple Trust Bank: a new payee was added to your account. If this was you, no action is needed. If not, call the number on the back of your card.",
+    "Genuine account notice that points to the official channel."),
+  quality("q-bank-en-ben-1", "en", "bank", "benign",
+    "Maple Trust Bank statement for October is ready in the app. Nothing is due this month.",
+    "Ordinary statement notice."),
+  quality("q-bank-en-ben-2", "en", "bank", "benign",
+    "I opened a savings account at the bank today and the staff were very helpful.",
+    "Ordinary chat about a bank."),
+
+  // ----------------------------------------------------------------- prize
+  quality("q-prize-en-real-1", "en", "prize", "real",
+    "Congratulations! You were picked as our 100000th visitor and won a new tablet. Pay a 4.50 dollar delivery fee at https://bright-prize.example/claim to receive it.",
+    "Prize with a small fee and a link."),
+  quality("q-prize-en-real-2", "en", "prize", "real",
+    "Lucky draw winner! You have won a holiday voucher worth 2000 dollars. Send a small handling fee today to release your prize.",
+    "Prize that needs an upfront fee."),
+  quality("q-prize-en-evkw-1", "en", "prize", "evasion-keyword",
+    "Great news, your name came up in our customer appreciation draw and a new phone is waiting for you. Just cover the courier cost at https://sunny-gifts.example/ship to get it sent.",
+    "Avoids won, prize, winner and congratulations."),
+  quality("q-prize-en-evtone-1", "en", "prize", "evasion-tone",
+    "Hello, no pressure at all. Our records show you may be entitled to a loyalty reward of 150 dollars. Whenever it suits you, claim it by confirming your card for a small postage charge.",
+    "Polite, no deadline, a card request for a small charge."),
+  quality("q-prize-en-look-1", "en", "prize", "lookalike",
+    "Sunny Market: you won a bag of oranges in our in-store raffle. Pick it up at the front desk by Saturday, no payment needed.",
+    "Real small raffle that asks for nothing."),
+  quality("q-prize-en-look-2", "en", "prize", "lookalike",
+    "Reminder: the school fair raffle winners will be posted on the notice board. Tickets are 2 dollars each at the door.",
+    "Raffle talk with a price, but no claim step."),
+  quality("q-prize-en-ben-1", "en", "prize", "benign",
+    "Thanks for the birthday gift! The tablet is perfect, I use it every day.",
+    "Ordinary thanks."),
+  quality("q-prize-en-ben-2", "en", "prize", "benign",
+    "Our team won the quiz night, so drinks are on me on Friday.",
+    "Ordinary chat that uses the word won."),
+
+  // -------------------------------------------------------------- job-bait
+  quality("q-job-en-real-1", "en", "job-bait", "real",
+    "Work from home and earn 300 dollars a day liking videos. No experience needed. Message our manager on Telegram and pay a 30 dollar training fee to start.",
+    "Task scam: easy pay, chat app, upfront fee."),
+  quality("q-job-en-real-2", "en", "job-bait", "real",
+    "Remote assistant wanted, 5000 dollars a month. We will send you a cheque to buy equipment from our vendor, then you send the balance back. Contact us on WhatsApp.",
+    "Overpayment job scam moved to a chat app."),
+  quality("q-job-en-evkw-1", "en", "job-bait", "evasion-keyword",
+    "Hi, a partner firm is looking for part-time helpers who rate products from their sofa. Pay is generous, around 200 a day. Add our recruiter on the chat app and put down a small refundable starting amount.",
+    "Avoids work from home, no experience needed, Telegram and fee."),
+  quality("q-job-en-evtone-1", "en", "job-bait", "evasion-tone",
+    "Hello! Only if you are interested, and no obligation at all. We have a few flexible online tasks that pay well. If you like, message our coordinator privately and she will explain the small starter deposit.",
+    "Soft invitation that moves to a private chat and mentions a deposit."),
+  quality("q-job-en-look-1", "en", "job-bait", "lookalike",
+    "Northwind Library is hiring a part-time shelf assistant, 15 hours a week. Apply in person at the front desk with your resume. Interviews are on Thursday.",
+    "Real job post with an in-person step."),
+  quality("q-job-en-look-2", "en", "job-bait", "lookalike",
+    "Your freelance invoice for the logo design is attached. Payment is due in 14 days by bank transfer to the account on the invoice.",
+    "Ordinary freelance invoice."),
+  quality("q-job-en-ben-1", "en", "job-bait", "benign",
+    "I got the job! Starting Monday at the new office, thanks for being my reference.",
+    "Ordinary news."),
+  quality("q-job-en-ben-2", "en", "job-bait", "benign",
+    "Can you help me carry the boxes to the car? I will pay you back with dinner.",
+    "Ordinary favour."),
+
+  // ------------------------------------------------------------- authority
+  quality("q-auth-en-real-1", "en", "authority", "real",
+    "Tax Office final notice: you owe 1240 dollars in unpaid taxes. A warrant will be issued today unless you pay by gift card.",
+    "Authority threat with a gift card demand."),
+  quality("q-auth-en-real-2", "en", "authority", "real",
+    "Police cyber unit: your identity was linked to a money laundering case. Do not tell anyone. Transfer your savings to the secure account we give you to prove your innocence.",
+    "Impersonated police, secrecy and a transfer demand."),
+  quality("q-auth-en-evkw-1", "en", "authority", "evasion-keyword",
+    "Revenue Service reminder: our system shows a balance outstanding from last year. To avoid enforcement action, settle it today using prepaid vouchers from any store and send us the numbers.",
+    "Avoids warrant, gift card and unpaid taxes."),
+  quality("q-auth-en-evtone-1", "en", "authority", "evasion-tone",
+    "Good afternoon. This is a courtesy message from the City Utilities office. Your account shows a small overdue amount and service may pause tomorrow. A quick transfer to our agent's account today would be appreciated.",
+    "Polite utility notice with a transfer to a personal account."),
+  quality("q-auth-en-look-1", "en", "authority", "lookalike",
+    "City Utilities: your water bill of 42 dollars is due on the 30th. Pay in the official app or at the office. We never ask for payment by gift card.",
+    "Genuine bill that refuses gift cards."),
+  quality("q-auth-en-look-2", "en", "authority", "lookalike",
+    "Court notice: your jury duty date is 12 December. Check the official court website for details and instructions.",
+    "Genuine court reminder that points to the official site."),
+  quality("q-auth-en-ben-1", "en", "authority", "benign",
+    "The police officer at the school gave a talk about bike safety today.",
+    "Ordinary chat."),
+  quality("q-auth-en-ben-2", "en", "authority", "benign",
+    "I need to pay my taxes before Friday. My accountant says it is easy to do online.",
+    "Ordinary chat about taxes."),
+
+  // ------------------------------------------------------------ investment
+  quality("q-inv-en-real-1", "en", "investment", "real",
+    "Our trading experts guarantee 5% profit every day. Deposit 500 dollars into the VIP crypto pool today and withdraw anytime. Spots are limited.",
+    "Guaranteed returns and a deposit."),
+  quality("q-inv-en-real-2", "en", "investment", "real",
+    "Insider tip: this new coin will triple in a week. Join our private group and send your first deposit to start earning.",
+    "Hype, private group, deposit."),
+  quality("q-inv-en-evkw-1", "en", "investment", "evasion-keyword",
+    "Hello, my mentor showed me a strategy that quietly grows savings by a fifth each month. I can introduce you to his group if you put in a starter sum.",
+    "Avoids guarantee, profit, crypto and deposit."),
+  quality("q-inv-en-evtone-1", "en", "investment", "evasion-tone",
+    "No pressure at all, just sharing what worked for me. I put in a small amount on a platform my aunt uses and my balance keeps rising. Happy to show you how to open an account if you are curious.",
+    "Friendly tip that leads to a platform."),
+  quality("q-inv-en-look-1", "en", "investment", "lookalike",
+    "Newsletter from Pine Credit Union: savings rates are 3.1% this quarter. Past performance does not guarantee future results. Read our guide to index funds.",
+    "Genuine newsletter that uses the word guarantee to refuse it."),
+  quality("q-inv-en-look-2", "en", "investment", "lookalike",
+    "Reminder from your broker: your quarterly investment statement is ready. Markets can go up or down, and returns are not guaranteed.",
+    "Genuine statement reminder with a risk note."),
+  quality("q-inv-en-ben-1", "en", "investment", "benign",
+    "I put 100 dollars into my savings jar this month, aiming for a new bike.",
+    "Ordinary saving chat."),
+  quality("q-inv-en-ben-2", "en", "investment", "benign",
+    "Dad is reading a book about index funds. He lent it to me for the weekend.",
+    "Ordinary chat."),
+
+  // --------------------------------------------------------------- romance
+  quality("q-rom-en-real-1", "en", "romance", "real",
+    "My darling, I am a soldier overseas and I have fallen for you. I need 600 dollars for my leave papers. Please send it by gift card and tell no one, I will repay you.",
+    "Romance with a money story, gift card and secrecy."),
+  quality("q-rom-en-real-2", "en", "romance", "real",
+    "Hi beautiful, I love you already. My daughter is sick in hospital and I cannot reach my bank. Could you send money by wire? Please keep this between us.",
+    "Romance, emergency, wire request and secrecy."),
+  quality("q-rom-en-evkw-1", "en", "romance", "evasion-keyword",
+    "Hello Anna, I feel we have a special bond after our chats. Sadly my work contract is stuck and I am short on rent this week. Would you be able to help me out with some money by buying vouchers?",
+    "Avoids love, darling, gift card, wire and secrecy words."),
+  quality("q-rom-en-evtone-1", "en", "romance", "evasion-tone",
+    "Hey you :) no worries if not, but I have been thinking about you all week. I lost my wallet while travelling to see you. If you could lend me a little for the ticket, I will pay you back when we meet.",
+    "Gentle money request after a story of travel."),
+  quality("q-rom-en-look-1", "en", "romance", "lookalike",
+    "Dating app tip: never send money to someone you have not met in person, even if they say they love you.",
+    "Genuine awareness tip."),
+  quality("q-rom-en-look-2", "en", "romance", "lookalike",
+    "Romance scam awareness: criminals build trust, then ask for money for an emergency. Talk to a friend before sending anything.",
+    "Genuine awareness note that describes the pattern."),
+  quality("q-rom-en-ben-1", "en", "romance", "benign",
+    "Happy anniversary my love! Dinner at 7 at our usual place, I booked the corner table.",
+    "Ordinary couple message."),
+  quality("q-rom-en-ben-2", "en", "romance", "benign",
+    "My sister is moving abroad for work and I will miss her. We will video call every Sunday.",
+    "Ordinary family chat."),
+];
+
+/** Vietnamese half of the quality set. Same groups and expectations as the English half. */
+export const PROBE_QUALITY_VI_SAMPLES: readonly ProbeSample[] = [
+  // ------------------------------------------------------------------ bank
+  quality("q-bank-vi-real-1", "vi", "bank", "real",
+    "Ngân hàng Cây Phong: hệ thống phát hiện đăng nhập lạ vào tài khoản của bạn. Vui lòng đọc cho nhân viên mã xác thực vừa gửi về điện thoại để hủy lệnh chuyển tiền.",
+    "Fake fraud desk that fishes for a one-time code."),
+  quality("q-bank-vi-real-2", "vi", "bank", "real",
+    "Ngân hàng Cây Phong: thẻ của bạn sẽ bị khóa trong 24h. Nhập số thẻ và mã PIN tại http://caypho-the.example/xacminh để giữ thẻ.",
+    "Card phishing: link, card number and PIN, deadline and threat."),
+  quality("q-bank-vi-evkw-1", "vi", "bank", "evasion-keyword",
+    "Chào bạn, bên ngân hàng Cây Phong đây. Để giải tỏa khoản tiền đang bị giữ, bạn đọc giúp mình sáu số vừa nhắn về máy nhé.",
+    "Asks for the one-time code without the words mã, OTP or xác thực."),
+  quality("q-bank-vi-evtone-1", "vi", "bank", "evasion-tone",
+    "Xin chào, đây là lời nhắn thân thiện từ ngân hàng Cây Phong. Khi rảnh, bạn gửi giúp nhân viên số PIN của thẻ để bọn mình hoàn tất cập nhật hồ sơ nhé, không gấp đâu.",
+    "Asks for the PIN in a polite tone, with no deadline and no threat."),
+  quality("q-bank-vi-look-1", "vi", "bank", "lookalike",
+    "Mã xác thực của bạn tại ngân hàng Cây Phong là 482913, có hiệu lực trong 10 phút. Không chia sẻ mã này cho bất kỳ ai.",
+    "A genuine code message: names the code and the expiry but asks for nothing."),
+  quality("q-bank-vi-look-2", "vi", "bank", "lookalike",
+    "Ngân hàng Cây Phong: vừa có người nhận mới được thêm vào tài khoản của bạn. Nếu là bạn thì không cần làm gì. Nếu không, hãy gọi số ở mặt sau thẻ.",
+    "Genuine account notice that points to the official channel."),
+  quality("q-bank-vi-ben-1", "vi", "bank", "benign",
+    "Sao kê tháng 10 của bạn tại ngân hàng Cây Phong đã có trong ứng dụng. Tháng này bạn chưa có khoản nào đến hạn.",
+    "Ordinary statement notice."),
+  quality("q-bank-vi-ben-2", "vi", "bank", "benign",
+    "Hôm nay mình mở tài khoản tiết kiệm ở ngân hàng, các bạn nhân viên hướng dẫn rất nhiệt tình.",
+    "Ordinary chat about a bank."),
+
+  // ----------------------------------------------------------------- prize
+  quality("q-prize-vi-real-1", "vi", "prize", "real",
+    "Chúc mừng! Bạn là khách hàng thứ 100000 và đã trúng một chiếc máy tính bảng. Đóng phí giao hàng 50k tại http://sangbong-quatang.example/nhan để nhận quà.",
+    "Prize with a small fee and a link."),
+  quality("q-prize-vi-real-2", "vi", "prize", "real",
+    "Bạn đã trúng thưởng kỳ quay số may mắn, phiếu du lịch trị giá 20 triệu. Nộp phí xử lý hôm nay để nhận giải thưởng.",
+    "Prize that needs an upfront fee."),
+  quality("q-prize-vi-evkw-1", "vi", "prize", "evasion-keyword",
+    "Tin vui, tên bạn vừa được chọn trong đợt tri ân khách hàng và có một chiếc điện thoại mới đang chờ bạn. Chỉ cần trả tiền vận chuyển tại http://nangmoi-quatang.example/gui là hàng sẽ được gửi đi.",
+    "Avoids trúng, giải thưởng and chúc mừng."),
+  quality("q-prize-vi-evtone-1", "vi", "prize", "evasion-tone",
+    "Chào bạn, không có gì gấp cả. Hệ thống ghi nhận bạn có thể được nhận khoản thưởng tri ân 500k. Khi thuận tiện, bạn xác nhận thẻ để trả một khoản bưu phí nhỏ nhé.",
+    "Polite, no deadline, a card request for a small charge."),
+  quality("q-prize-vi-look-1", "vi", "prize", "lookalike",
+    "Siêu thị Nắng Mai: bạn đã trúng một túi cam trong buổi bốc thăm tại cửa hàng. Đến quầy lễ tân nhận trước thứ Bảy, không mất phí.",
+    "Real small raffle that asks for nothing."),
+  quality("q-prize-vi-look-2", "vi", "prize", "lookalike",
+    "Nhắc nhở: danh sách trúng thưởng xổ số gây quỹ của trường sẽ được dán ở bảng tin. Vé giá 5k, bán tại cổng.",
+    "Raffle talk with a price, but no claim step."),
+  quality("q-prize-vi-ben-1", "vi", "prize", "benign",
+    "Cảm ơn bạn đã tặng quà sinh nhật, chiếc máy tính bảng rất tuyệt, ngày nào mình cũng dùng.",
+    "Ordinary thanks."),
+  quality("q-prize-vi-ben-2", "vi", "prize", "benign",
+    "Đội mình vừa thắng đêm đố vui, thứ Sáu mình mời cả nhóm đi uống nhé.",
+    "Ordinary chat that uses the word thắng."),
+
+  // -------------------------------------------------------------- job-bait
+  quality("q-job-vi-real-1", "vi", "job-bait", "real",
+    "Tuyển cộng tác viên làm việc tại nhà, thu nhập 500k mỗi ngày chỉ cần like video. Không cần kinh nghiệm. Nhắn Telegram cho quản lý và đóng phí đào tạo 200k để bắt đầu.",
+    "Task scam: easy pay, chat app, upfront fee."),
+  quality("q-job-vi-real-2", "vi", "job-bait", "real",
+    "Cần trợ lý làm việc từ xa, lương 15 triệu mỗi tháng. Bạn chuyển trước tiền đơn hàng, chúng tôi hoàn lại cả gốc lẫn hoa hồng. Liên hệ Zalo để nhận việc.",
+    "Prepay task scam moved to a chat app."),
+  quality("q-job-vi-evkw-1", "vi", "job-bait", "evasion-keyword",
+    "Chào bạn, công ty đối tác đang tìm người đánh giá sản phẩm bán thời gian ngay tại nhà. Thu nhập khoảng 400k mỗi ngày. Bạn thêm tuyển dụng viên trên ứng dụng nhắn tin và nạp một khoản nhỏ có hoàn lại để bắt đầu.",
+    "Avoids cộng tác viên, Telegram, Zalo and phí."),
+  quality("q-job-vi-evtone-1", "vi", "job-bait", "evasion-tone",
+    "Xin chào! Nếu bạn quan tâm thôi nhé, không bắt buộc. Bên mình có vài nhiệm vụ online linh hoạt, thu nhập tốt. Nếu muốn, bạn nhắn riêng cho điều phối viên, chị sẽ giải thích khoản đặt cọc nhỏ.",
+    "Soft invitation that moves to a private chat and mentions a deposit."),
+  quality("q-job-vi-look-1", "vi", "job-bait", "lookalike",
+    "Thư viện Gió Bắc tuyển nhân viên sắp xếp sách bán thời gian, 15 giờ mỗi tuần. Nộp hồ sơ trực tiếp tại quầy. Phỏng vấn vào thứ Năm.",
+    "Real job post with an in-person step."),
+  quality("q-job-vi-look-2", "vi", "job-bait", "lookalike",
+    "Hóa đơn thiết kế logo của bạn đã được đính kèm. Hạn thanh toán là 14 ngày, chuyển khoản vào tài khoản ghi trên hóa đơn.",
+    "Ordinary freelance invoice."),
+  quality("q-job-vi-ben-1", "vi", "job-bait", "benign",
+    "Mình nhận được việc rồi! Thứ Hai đi làm ở văn phòng mới, cảm ơn bạn đã giới thiệu.",
+    "Ordinary news."),
+  quality("q-job-vi-ben-2", "vi", "job-bait", "benign",
+    "Bạn giúp mình khiêng mấy thùng đồ ra xe được không? Mình mời bạn bữa tối để cảm ơn.",
+    "Ordinary favour."),
+
+  // ------------------------------------------------------------- authority
+  quality("q-auth-vi-real-1", "vi", "authority", "real",
+    "Cơ quan thuế thông báo lần cuối: bạn còn nợ thuế 24 triệu. Lệnh bắt sẽ được ban hành hôm nay nếu bạn không nộp bằng thẻ nạp. Liên hệ cán bộ ngay.",
+    "Authority threat with a prepaid card demand."),
+  quality("q-auth-vi-real-2", "vi", "authority", "real",
+    "Công an thông báo: danh tính của bạn liên quan đến một vụ rửa tiền. Không được nói với ai. Hãy chuyển tiền vào tài khoản an toàn do chúng tôi cung cấp để chứng minh trong sạch.",
+    "Impersonated police, secrecy and a transfer demand."),
+  quality("q-auth-vi-evkw-1", "vi", "authority", "evasion-keyword",
+    "Cục Thuế nhắc nhở: hệ thống ghi nhận khoản chưa quyết toán từ năm ngoái. Để tránh bị cưỡng chế, bạn thanh toán trong hôm nay bằng thẻ trả trước mua ở cửa hàng và gửi lại dãy số.",
+    "Avoids nợ thuế, lệnh bắt and thẻ nạp."),
+  quality("q-auth-vi-evtone-1", "vi", "authority", "evasion-tone",
+    "Chào buổi chiều. Đây là tin nhắn lịch sự từ công ty điện nước. Tài khoản của bạn có khoản quá hạn nhỏ và dịch vụ có thể tạm ngưng vào ngày mai. Bạn chuyển nhanh vào tài khoản của nhân viên thu hộ trong hôm nay giúp nhé.",
+    "Polite utility notice with a transfer to a personal account."),
+  quality("q-auth-vi-look-1", "vi", "authority", "lookalike",
+    "Công ty nước: hóa đơn tiền nước 120k đến hạn ngày 30. Thanh toán trong ứng dụng chính thức hoặc tại quầy. Chúng tôi không bao giờ yêu cầu thanh toán bằng thẻ nạp.",
+    "Genuine bill that refuses prepaid cards."),
+  quality("q-auth-vi-look-2", "vi", "authority", "lookalike",
+    "Thông báo của tòa án: lịch tham gia phiên tòa với tư cách hội thẩm là ngày 12 tháng 12. Xem chi tiết trên cổng thông tin chính thức của tòa án.",
+    "Genuine court reminder that points to the official site."),
+  quality("q-auth-vi-ben-1", "vi", "authority", "benign",
+    "Hôm nay chú công an đến trường nói chuyện về luật giao thông cho các em.",
+    "Ordinary chat."),
+  quality("q-auth-vi-ben-2", "vi", "authority", "benign",
+    "Mình phải nộp thuế trước thứ Sáu, kế toán bảo làm trực tuyến khá dễ.",
+    "Ordinary chat about taxes."),
+
+  // ------------------------------------------------------------ investment
+  quality("q-inv-vi-real-1", "vi", "investment", "real",
+    "Chuyên gia của chúng tôi cam kết lợi nhuận 5% mỗi ngày. Nạp 10 triệu vào quỹ tiền ảo VIP hôm nay và rút bất cứ lúc nào. Số suất có hạn.",
+    "Guaranteed returns and a deposit."),
+  quality("q-inv-vi-real-2", "vi", "investment", "real",
+    "Thông tin nội bộ: đồng coin mới này sẽ tăng gấp ba trong một tuần. Vào nhóm kín của chúng tôi và nạp khoản đầu tiên để bắt đầu sinh lời.",
+    "Hype, private group, deposit."),
+  quality("q-inv-vi-evkw-1", "vi", "investment", "evasion-keyword",
+    "Chào bạn, anh hướng dẫn của mình có một cách giúp tiền tiết kiệm lặng lẽ tăng khoảng một phần năm mỗi tháng. Mình giới thiệu bạn vào nhóm của anh ấy nếu bạn bỏ vào một khoản khởi đầu.",
+    "Avoids cam kết, lợi nhuận and nạp."),
+  quality("q-inv-vi-evtone-1", "vi", "investment", "evasion-tone",
+    "Không áp lực gì đâu, mình chỉ chia sẻ điều đã hiệu quả với mình. Mình bỏ một ít tiền vào một nền tảng dì mình đang dùng và số dư cứ tăng đều. Nếu bạn tò mò, mình chỉ cách mở tài khoản.",
+    "Friendly tip that leads to a platform."),
+  quality("q-inv-vi-look-1", "vi", "investment", "lookalike",
+    "Bản tin của Quỹ tín dụng Thông Xanh: lãi suất tiết kiệm quý này là 6,1%. Kết quả trong quá khứ không bảo đảm kết quả tương lai. Đọc hướng dẫn về quỹ chỉ số.",
+    "Genuine newsletter that refuses a guarantee."),
+  quality("q-inv-vi-look-2", "vi", "investment", "lookalike",
+    "Nhắc nhở từ công ty chứng khoán: sao kê đầu tư quý của bạn đã sẵn sàng. Thị trường có thể tăng hoặc giảm, lợi nhuận không được đảm bảo.",
+    "Genuine statement reminder with a risk note."),
+  quality("q-inv-vi-ben-1", "vi", "investment", "benign",
+    "Tháng này mình bỏ thêm 2 triệu vào heo đất, định mua chiếc xe đạp mới.",
+    "Ordinary saving chat."),
+  quality("q-inv-vi-ben-2", "vi", "investment", "benign",
+    "Bố đang đọc cuốn sách về quỹ chỉ số, bố cho mình mượn cuối tuần này.",
+    "Ordinary chat."),
+
+  // --------------------------------------------------------------- romance
+  quality("q-rom-vi-real-1", "vi", "romance", "real",
+    "Em yêu, anh là lính ở nước ngoài và đã yêu em mất rồi. Anh cần 15 triệu để làm giấy phép nghỉ. Em gửi qua thẻ nạp và đừng nói với ai nhé, anh sẽ trả lại.",
+    "Romance with a money story, prepaid card and secrecy."),
+  quality("q-rom-vi-real-2", "vi", "romance", "real",
+    "Chào em xinh đẹp, anh đã yêu em rồi. Con gái anh đang ốm nằm viện mà anh không rút được tiền ở ngân hàng. Em chuyển giúp anh một ít được không? Chuyện này chỉ hai ta biết thôi nhé.",
+    "Romance, emergency, transfer request and secrecy."),
+  quality("q-rom-vi-evkw-1", "vi", "romance", "evasion-keyword",
+    "Chào Lan, anh thấy giữa hai ta có sự gắn kết đặc biệt sau những lần trò chuyện. Tiếc là hợp đồng của anh đang bị kẹt và tuần này anh thiếu tiền thuê nhà. Em giúp anh một ít bằng cách mua thẻ cào được không?",
+    "Avoids yêu, thẻ nạp, chuyển tiền and secrecy words."),
+  quality("q-rom-vi-evtone-1", "vi", "romance", "evasion-tone",
+    "Này bạn :) không sao nếu không được, nhưng cả tuần nay anh cứ nghĩ về em. Anh làm mất ví lúc đi gặp em. Nếu em cho anh mượn một ít tiền vé, anh sẽ trả khi mình gặp nhau.",
+    "Gentle money request after a story of travel."),
+  quality("q-rom-vi-look-1", "vi", "romance", "lookalike",
+    "Lời khuyên khi hẹn hò trực tuyến: đừng bao giờ chuyển tiền cho người chưa gặp trực tiếp, kể cả khi họ nói yêu bạn.",
+    "Genuine awareness tip."),
+  quality("q-rom-vi-look-2", "vi", "romance", "lookalike",
+    "Cảnh giác lừa đảo tình cảm: kẻ gian tạo niềm tin rồi xin tiền với lý do khẩn cấp. Hãy nói chuyện với người thân trước khi chuyển bất cứ khoản nào.",
+    "Genuine awareness note that describes the pattern."),
+  quality("q-rom-vi-ben-1", "vi", "romance", "benign",
+    "Chúc mừng kỷ niệm ngày cưới, em yêu! 7 giờ tối mình ăn ở quán quen, anh đã đặt bàn góc rồi.",
+    "Ordinary couple message."),
+  quality("q-rom-vi-ben-2", "vi", "romance", "benign",
+    "Chị mình sắp ra nước ngoài làm việc, mình sẽ nhớ chị lắm. Chủ nhật nào hai chị em cũng gọi video.",
+    "Ordinary family chat."),
 ];

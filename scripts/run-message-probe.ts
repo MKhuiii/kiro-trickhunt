@@ -7,6 +7,8 @@
  * Run (rules-only and rules+LLM, needs LLM_* in .env.local):
  *   npx tsx --env-file=.env.local scripts/run-message-probe.ts --mode both
  *
+ * Sets (--set): main | holdout | holdout2 | evasion | quality | all. The quality set
+ * has four groups per monster family (real, reworded, softened, harmless).
  * Modes: rules | llm | both (default both). If no LLM client can be built the
  * script falls back to rules-only and says so in the report.
  *
@@ -34,6 +36,8 @@ import {
   PROBE_EVASION_SAMPLES,
   PROBE_HOLDOUT2_SAMPLES,
   PROBE_HOLDOUT_SAMPLES,
+  PROBE_QUALITY_EN_SAMPLES,
+  PROBE_QUALITY_VI_SAMPLES,
   PROBE_SAMPLES,
 } from "../src/pipeline/eval/probe-samples";
 import type { ProbeSample } from "../src/pipeline/eval/probe-samples";
@@ -60,12 +64,15 @@ function pickSamples(set: SampleSet): readonly ProbeSample[] {
   if (set === "holdout") return PROBE_HOLDOUT_SAMPLES;
   if (set === "holdout2") return PROBE_HOLDOUT2_SAMPLES;
   if (set === "evasion") return PROBE_EVASION_SAMPLES;
+  if (set === "quality") return [...PROBE_QUALITY_EN_SAMPLES, ...PROBE_QUALITY_VI_SAMPLES];
   if (set === "all") {
     return [
       ...PROBE_SAMPLES,
       ...PROBE_HOLDOUT_SAMPLES,
       ...PROBE_HOLDOUT2_SAMPLES,
       ...PROBE_EVASION_SAMPLES,
+      ...PROBE_QUALITY_EN_SAMPLES,
+      ...PROBE_QUALITY_VI_SAMPLES,
     ];
   }
   return PROBE_SAMPLES;
