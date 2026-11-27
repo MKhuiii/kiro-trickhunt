@@ -1,5 +1,7 @@
 # TrickHunt
 
+**English** | [Tiếng Việt](README.vi.md)
+
 **Hunt down scams before they hunt you.** TrickHunt helps everyday people check a suspicious message, link, screenshot or QR code, understand *why* it looks like a scam, and know what to do next. Each scam pattern is a monster, so the warning signs are easy to remember.
 
 Available in English and Vietnamese.
