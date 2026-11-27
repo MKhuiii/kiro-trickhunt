@@ -218,6 +218,73 @@ test.describe("journal and settings", () => {
   });
 });
 
+interface AudioStats {
+  contexts: number;
+  oscillators: number;
+}
+
+/** Counts the audio contexts and oscillators the page makes. */
+async function spyAudio(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __audio: AudioStats; AudioContext: typeof AudioContext };
+    const stats: AudioStats = { contexts: 0, oscillators: 0 };
+    w.__audio = stats;
+    const Native = w.AudioContext;
+    class Spy extends Native {
+      constructor() {
+        super();
+        stats.contexts += 1;
+      }
+      createOscillator(): OscillatorNode {
+        stats.oscillators += 1;
+        return super.createOscillator();
+      }
+    }
+    w.AudioContext = Spy;
+  });
+}
+
+async function audioStats(page: Page): Promise<AudioStats> {
+  return page.evaluate(() => (window as unknown as { __audio: AudioStats }).__audio);
+}
+
+test.describe("sound", () => {
+  test("makes no audio at all while the toggle is off", async ({ page, baseURL }) => {
+    const requests = recordRequests(page);
+    await spyAudio(page);
+    await mockAnalyze(page, SCAM_VERDICT);
+    await runFlow(page, SCAM_TEXT);
+    expect(await audioStats(page)).toEqual({ contexts: 0, oscillators: 0 });
+    expectNetworkClean(requests, baseURL ?? "");
+  });
+
+  test("music and effects start only after a gesture and use no extra network", async ({
+    page,
+    baseURL,
+  }) => {
+    const requests = recordRequests(page);
+    await spyAudio(page);
+    await mockAnalyze(page, SCAM_VERDICT);
+    await page.goto("/");
+    expect((await audioStats(page)).contexts).toBe(0);
+
+    await page.getByRole("button", { name: "Spooky sound" }).click();
+    await expect.poll(async () => (await audioStats(page)).contexts).toBe(1);
+    await expect.poll(async () => (await audioStats(page)).oscillators).toBeGreaterThan(0);
+
+    const before = (await audioStats(page)).oscillators;
+    await page.getByRole("button", { name: "Open the hunter's bag" }).click();
+    await expect(page.getByRole("heading", { name: "The hunter's bag" })).toBeVisible();
+    await page.getByLabel("Paste the message or link you want to check").fill(SCAM_TEXT);
+    await page.getByRole("button", { name: "Start the hunt" }).click();
+    await expect(page.getByRole("article", { name: "The hunter's journal" })).toBeVisible();
+    expect((await audioStats(page)).oscillators).toBeGreaterThan(before);
+    expect((await audioStats(page)).contexts).toBe(1);
+
+    expectNetworkClean(requests, baseURL ?? "");
+  });
+});
+
 test.describe("halloween voice", () => {
   test("the home screen and the hunt speak in the horror voice", async ({ page }) => {
     // A slow answer keeps the hunt (and its status line) on screen.

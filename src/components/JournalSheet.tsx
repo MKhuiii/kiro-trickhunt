@@ -93,12 +93,13 @@ export function JournalSheet({
               <button
                 type="button"
                 onClick={() => setPage(onPageTwo ? 1 : 2)}
+                data-sfx="page"
                 className={`th-ink-button ${FOCUS_RING}`}
               >
                 {t(locale, onPageTwo ? "journal.back" : "journal.more")}
               </button>
             ) : null}
-            <button type="button" onClick={onAgain} className={`th-ink-button ${FOCUS_RING}`}>
+            <button type="button" onClick={onAgain} data-sfx="press" className={`th-ink-button ${FOCUS_RING}`}>
               {t(locale, "hunt.again")}
             </button>
           </div>

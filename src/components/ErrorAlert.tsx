@@ -23,7 +23,7 @@ export function ErrorAlert({ message, locale }: ErrorAlertProps): ReactElement {
         <span>{t(locale, message.key, message.params)}</span>
       </p>
       <details className="mt-3">
-        <summary className={`cursor-pointer text-base font-semibold ${FOCUS_RING}`}>
+        <summary data-sfx="open" className={`cursor-pointer text-base font-semibold ${FOCUS_RING}`}>
           {t(locale, "result.tech.summary")}
         </summary>
         <p className="mt-2 font-mono text-sm break-all">

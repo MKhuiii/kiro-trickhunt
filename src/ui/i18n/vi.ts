@@ -127,7 +127,7 @@ export const vi: Record<MessageKey, string> = {
   "journal.clues.heading": "Dấu hiệu cảnh báo thợ săn đã thấy",
   "journal.do.heading": "Việc cần làm trước tiên",
   "settings.sound.label": "Âm thanh ma quái",
-  "settings.sound.hint": "Gió nhẹ và nhịp tim chậm. Mặc định tắt.",
+  "settings.sound.hint": "Nhạc nhẹ, gió và những âm thanh nhỏ khi bạn bấm. Mặc định tắt.",
 
   // Signal explanations
   "signal.text.otp-request.explain":

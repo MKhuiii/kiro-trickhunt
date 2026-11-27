@@ -175,7 +175,7 @@ export function BestiaryPanel({ locale, onClose, returnFocusRef }: BestiaryPanel
           <h2 id={titleId} ref={titleRef} tabIndex={-1} className={`th-hand min-w-0 text-2xl ${TEXT} ${FOCUS_RING}`}>
             {t(locale, "bestiary.title")}
           </h2>
-          <button type="button" onClick={onClose} className={`shrink-0 ${NAV_BUTTON}`}>
+          <button type="button" onClick={onClose} data-sfx="close" className={`shrink-0 ${NAV_BUTTON}`}>
             {t(locale, "bestiary.close")}
           </button>
         </div>
@@ -201,14 +201,14 @@ export function BestiaryPanel({ locale, onClose, returnFocusRef }: BestiaryPanel
         </div>
         <div className="th-notebook-nav flex flex-none flex-wrap items-center justify-between gap-2">
           {hasPrev ? (
-            <button type="button" onClick={() => flip("prev")} className={NAV_BUTTON}>
+            <button type="button" onClick={() => flip("prev")} data-sfx="page" className={NAV_BUTTON}>
               {t(locale, "bestiary.page.prev")}
             </button>
           ) : (
             buttonSpacer
           )}
           {hasNext ? (
-            <button type="button" onClick={() => flip("next")} className={NAV_BUTTON}>
+            <button type="button" onClick={() => flip("next")} data-sfx="page" className={NAV_BUTTON}>
               {t(locale, "bestiary.page.next")}
             </button>
           ) : (

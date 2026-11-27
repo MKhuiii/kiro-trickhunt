@@ -36,6 +36,7 @@ export function NotebookContents({ locale, onGoTo, headingRef }: NotebookContent
         <button
           type="button"
           onClick={() => onGoTo(page)}
+          data-sfx="page"
           className={`th-sticker flex min-h-11 min-w-0 w-full flex-col items-center gap-1 p-2 text-center ${TEXT} ${FOCUS_RING}`}
         >
           {art}

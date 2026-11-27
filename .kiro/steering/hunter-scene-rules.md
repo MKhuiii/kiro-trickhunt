@@ -62,8 +62,11 @@ Applies to the one-frame hunter experience, the backdrops and the monster art
   behaviour and props do not change.
 - Sound is optional and off by default. Generate it with Web Audio (no files,
   no network). Create the `AudioContext` only after a user gesture. Gain at most
-  0.2, fades at least 0.5 s, suspend when the tab is hidden. Sound never carries
-  information alone.
+  0.2, suspend when the tab is hidden. Sound never carries information alone.
+  Music and ambient cues fade for at least 0.5 s. Short interaction effects
+  (spec `interaction-sound`) use an attack and release of at least 0.01 s so
+  they never click, stay quiet, and are rate limited with a voice cap. One
+  toggle ("Spooky sound") controls music, ambient and effects.
 
 ## Art
 

@@ -17,7 +17,7 @@ export function TechnicalDetails({ view, locale }: TechnicalDetailsProps): React
   if (view.kind !== "ready") return null;
   return (
     <details className="rounded-xl border border-[var(--th-border)] bg-[var(--th-surface)] p-4 text-[color:var(--th-text)]">
-      <summary className={`cursor-pointer text-lg font-semibold ${FOCUS_RING}`}>
+      <summary data-sfx="open" className={`cursor-pointer text-lg font-semibold ${FOCUS_RING}`}>
         {t(locale, "result.tech.summary")}
       </summary>
       <div className="mt-3 space-y-2 text-base">

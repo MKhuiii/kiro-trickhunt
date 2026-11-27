@@ -32,7 +32,7 @@ export function LostScene({ locale, onAgain, children }: LostSceneProps): ReactE
           <div className="mx-auto max-w-prose space-y-3 text-lg">
             <p>{t(locale, scene.captionKey)}</p>
             {children}
-            <button type="button" onClick={onAgain} className={`th-text-button ${FOCUS_RING}`}>
+            <button type="button" onClick={onAgain} data-sfx="press" className={`th-text-button ${FOCUS_RING}`}>
               {t(locale, "hunt.again")}
             </button>
           </div>

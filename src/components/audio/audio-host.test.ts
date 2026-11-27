@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sceneFor } from "../../ui/view/scene";
+import { musicPlan } from "../../ui/view/music-plan";
+import { MAX_VOICES, sfxCue } from "../../ui/view/sfx-plan";
 import { MAX_GAIN, soundPlan } from "../../ui/view/sound-plan";
 import { createAudioHost } from "./audio-host";
 import type {
@@ -47,6 +49,7 @@ class FakeOsc extends FakeNode implements OscillatorLike {
   frequency = new FakeParam();
   started = false;
   stopped = false;
+  onended: (() => void) | null = null;
   start(): void {
     this.started = true;
   }
@@ -217,7 +220,8 @@ describe("createAudioHost", () => {
     host.apply(plan({ step: "bag" }));
     expect(ctx.oscs.length).toBe(afterBag);
     host.apply(plan({ step: "hunting", leg: "swamp" }));
-    expect(h.timers.active.size).toBe(1);
+    // Heartbeat, footsteps and whispers each keep one timer.
+    expect(h.timers.active.size).toBe(3);
     host.apply(plan({ step: "home" }));
     expect(h.timers.active.size).toBe(0);
   });
@@ -267,5 +271,254 @@ describe("createAudioHost", () => {
     host.unlock();
     expect(() => host.apply(plan({ step: "home" }))).not.toThrow();
     expect(() => host.apply(plan({ step: "bag" }))).not.toThrow();
+  });
+});
+
+describe("createAudioHost play()", () => {
+  const press = sfxCue({ kind: "press" }, ON)!;
+  const home = (): ReturnType<typeof plan> => plan({ step: "home" });
+
+  it("does nothing before the first gesture", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.apply(home());
+    host.play(press);
+    expect(h.created).toHaveLength(0);
+  });
+
+  it("does nothing while no plan is active (sound off)", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(soundPlan(sceneFor({ step: "home" }), { sound: false }));
+    host.play(press);
+    expect(h.created).toHaveLength(0);
+  });
+
+  it("makes one oscillator per note, below the maximum gain, with soft edges", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(home());
+    const ctx = h.created[0];
+    const before = ctx.oscs.length;
+    const gainsBefore = ctx.gains.length;
+    host.play(press);
+    expect(ctx.oscs.length - before).toBe(press.notes.length);
+    const mine = ctx.gains.slice(gainsBefore);
+    expect(mine).toHaveLength(press.notes.length);
+    for (const g of mine) {
+      expect(g.connected).toContain(ctx.destination);
+      for (const peak of g.gain.ramps) expect(peak).toBeLessThanOrEqual(MAX_GAIN);
+    }
+    for (const o of ctx.oscs.slice(before)) {
+      expect(o.started).toBe(true);
+      expect(typeof o.onended).toBe("function");
+    }
+  });
+
+  it("limits the number of effects sounding at once and frees voices over time", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(home());
+    const ctx = h.created[0];
+    const before = ctx.oscs.length;
+    for (let i = 0; i < MAX_VOICES + 3; i += 1) host.play(press);
+    expect(ctx.oscs.length - before).toBe(MAX_VOICES * press.notes.length);
+    ctx.currentTime += 5;
+    host.play(press);
+    expect(ctx.oscs.length - before).toBe((MAX_VOICES + 1) * press.notes.length);
+  });
+
+  it("is silent in a hidden tab and after dispose", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(home());
+    const ctx = h.created[0];
+    const before = ctx.oscs.length;
+    h.vis.hidden = true;
+    host.play(press);
+    expect(ctx.oscs.length).toBe(before);
+    h.vis.hidden = false;
+    host.dispose();
+    host.play(press);
+    expect(ctx.oscs.length).toBe(before);
+  });
+
+  it("does not throw when the browser has no Web Audio", () => {
+    const h = harness(true);
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(home());
+    expect(() => host.play(press)).not.toThrow();
+  });
+});
+
+describe("createAudioHost setMusic()", () => {
+  const mood = (step: Parameters<typeof sceneFor>[0]) => musicPlan(sceneFor(step), ON)!;
+
+  it("makes nothing before the first gesture", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.setMusic(mood({ step: "home" }));
+    expect(h.created).toHaveLength(0);
+    expect(h.timers.active.size).toBe(0);
+  });
+
+  it("starts a drone, a melody and one timer after the gesture, below the maximum gain", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "home" }));
+    const oscsBefore = h.created[0].oscs.length;
+    const gainsBefore = h.created[0].gains.length;
+    host.setMusic(mood({ step: "home" }));
+    const ctx = h.created[0];
+    expect(h.timers.active.size).toBe(1);
+    const cue = mood({ step: "home" });
+    expect(ctx.oscs.length - oscsBefore).toBeGreaterThan(cue.drone.length);
+    const master = ctx.gains[gainsBefore];
+    expect(master.connected).toContain(ctx.destination);
+    for (const peak of master.gain.ramps) expect(peak).toBeLessThanOrEqual(MAX_GAIN);
+  });
+
+  it("does not restart the music for the same mood", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "home" }));
+    host.setMusic(mood({ step: "home" }));
+    const count = h.created[0].oscs.length;
+    host.setMusic(mood({ step: "home" }));
+    expect(h.created[0].oscs.length).toBe(count);
+    expect(h.timers.active.size).toBe(1);
+  });
+
+  it("fades one mood out and starts the next, leaving one timer", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "home" }));
+    host.setMusic(mood({ step: "home" }));
+    const count = h.created[0].oscs.length;
+    host.setMusic(mood({ step: "hunting", leg: "forest" }));
+    expect(h.created[0].oscs.length).toBeGreaterThan(count);
+    expect(h.timers.active.size).toBe(1);
+  });
+
+  it("stops the timer and suspends when the music and the plan are turned off", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "home" }));
+    host.setMusic(mood({ step: "home" }));
+    host.apply(soundPlan(sceneFor({ step: "home" }), { sound: false }));
+    host.setMusic(null);
+    expect(h.timers.active.size).toBe(0);
+    expect(h.created[0].calls).toContain("suspend");
+  });
+
+  it("clears the music timer on dispose and ignores later calls", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "bag" }));
+    host.setMusic(mood({ step: "bag" }));
+    host.dispose();
+    expect(h.timers.active.size).toBe(0);
+    const count = h.created[0].oscs.length;
+    host.setMusic(mood({ step: "home" }));
+    expect(h.created[0].oscs.length).toBe(count);
+  });
+
+  it("does not throw when the browser has no Web Audio", () => {
+    const h = harness(true);
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    expect(() => host.setMusic(mood({ step: "home" }))).not.toThrow();
+  });
+});
+
+describe("createAudioHost richer sounds", () => {
+  it("plays paper noise for a page turn with no oscillator", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "home" }));
+    const ctx = h.created[0];
+    const oscs = ctx.oscs.length;
+    const sources = ctx.sources.length;
+    const cue = sfxCue({ kind: "page" }, ON)!;
+    host.play(cue);
+    expect(ctx.oscs.length).toBe(oscs);
+    expect(ctx.sources.length - sources).toBe(cue.noise.length);
+    expect(ctx.sources.slice(sources).every((s) => s.started && !s.loop)).toBe(true);
+  });
+
+  it("adds a filter, a wobble and noise for a monster, and stays under the maximum gain", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "home" }));
+    const ctx = h.created[0];
+    const oscs = ctx.oscs.length;
+    const gains = ctx.gains.length;
+    const cue = sfxCue({ kind: "reveal", level: "critical", monster: "generic" }, ON)!;
+    expect(cue.wobbleHz).toBeGreaterThan(0);
+    host.play(cue);
+    // One oscillator per note plus one wobble oscillator per note.
+    expect(ctx.oscs.length - oscs).toBe(cue.notes.length * 2);
+    const output = ctx.gains.slice(gains).filter((g) => g.connected.includes(ctx.destination));
+    expect(output.length).toBe(cue.notes.length + cue.noise.length);
+    for (const g of output) for (const peak of g.gain.ramps) expect(peak).toBeLessThanOrEqual(MAX_GAIN);
+  });
+
+  it("counts a noise-only effect as one voice", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "home" }));
+    const ctx = h.created[0];
+    const cue = sfxCue({ kind: "page" }, ON)!;
+    const before = ctx.sources.length;
+    for (let i = 0; i < MAX_VOICES + 2; i += 1) host.play(cue);
+    expect(ctx.sources.length - before).toBe(MAX_VOICES * cue.noise.length);
+  });
+
+  it("starts footsteps, whispers and the toll, stays under the maximum gain and cleans up", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "hunting", leg: "forest" }));
+    const ctx = h.created[0];
+    const output = ctx.gains.filter((g) => g.connected.includes(ctx.destination));
+    for (const g of output) for (const peak of g.gain.ramps) expect(peak).toBeLessThanOrEqual(MAX_GAIN);
+    // wind + two noise layers for footsteps + one for whispers
+    expect(ctx.sources.length).toBe(4);
+    host.apply(plan({ step: "lost" }));
+    expect(h.timers.active.size).toBe(0);
+    const oscs = ctx.oscs.length;
+    expect(oscs).toBeGreaterThan(8);
+    host.dispose();
+    expect(h.timers.active.size).toBe(0);
+  });
+
+  it("makes a beating drone and a dread pad for the music", () => {
+    const h = harness();
+    const host = createAudioHost(h.deps);
+    host.unlock();
+    host.apply(plan({ step: "hunting", leg: "forest" }));
+    const cue = musicPlan(sceneFor({ step: "hunting", leg: "forest" }), ON)!;
+    const ctx = h.created[0];
+    const before = ctx.oscs.length;
+    host.setMusic(cue);
+    const made = ctx.oscs.slice(before);
+    const drones = cue.drone.length * 2;
+    const dread = cue.dread.length * 2;
+    const melody = made.length - drones - dread;
+    expect(melody).toBeGreaterThanOrEqual(0);
+    expect(made.slice(0, drones).map((o) => o.frequency.value)).toContain(cue.drone[0] + cue.beatHz);
   });
 });

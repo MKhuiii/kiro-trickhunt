@@ -38,7 +38,13 @@ export function SettingsPanel({ prefs, locale, onChange }: SettingsPanelProps): 
         <label htmlFor="pref-language" className="text-base font-semibold">
           {t(locale, "prefs.language")}
         </label>
-        <select id="pref-language" value={prefs.language} onChange={onLanguage} className={FIELD}>
+        <select
+          id="pref-language"
+          value={prefs.language}
+          onChange={onLanguage}
+          data-sfx="language"
+          className={FIELD}
+        >
           {LANGUAGES.map((lang) => (
             <option key={lang} value={lang}>
               {t(locale, `prefs.language.${lang}`)}
@@ -55,6 +61,7 @@ export function SettingsPanel({ prefs, locale, onChange }: SettingsPanelProps): 
           id="pref-text-size"
           value={prefs.textSize}
           onChange={onSize}
+          data-sfx="toggle"
           className={FIELD}
         >
           {TEXT_SIZES.map((size) => (
@@ -70,6 +77,7 @@ export function SettingsPanel({ prefs, locale, onChange }: SettingsPanelProps): 
           type="checkbox"
           checked={prefs.reduceMotion}
           onChange={(e) => onChange("reduceMotion", e.target.checked)}
+          data-sfx="toggle"
           className={CHECK}
         />
         <span>{t(locale, "prefs.reduceMotion")}</span>
@@ -80,6 +88,7 @@ export function SettingsPanel({ prefs, locale, onChange }: SettingsPanelProps): 
           type="checkbox"
           checked={prefs.highContrast}
           onChange={(e) => onChange("highContrast", e.target.checked)}
+          data-sfx="toggle"
           className={CHECK}
         />
         <span>{t(locale, "prefs.highContrast")}</span>
@@ -91,6 +100,7 @@ export function SettingsPanel({ prefs, locale, onChange }: SettingsPanelProps): 
             type="checkbox"
             checked={prefs.sound}
             onChange={(e) => onChange("sound", e.target.checked)}
+            data-sfx="toggle"
             aria-describedby="pref-sound-hint"
             className={CHECK}
           />

@@ -132,3 +132,19 @@ export type {
 
 export { soundPlan } from "./view/sound-plan";
 export type { SoundPlan, SoundCue, CueId } from "./view/sound-plan";
+
+export {
+  sfxCue,
+  shouldPlay,
+  sfxKindFromAttribute,
+  MAX_VOICES,
+  MIN_EDGE_S,
+  MIN_GAP_MS,
+  SFX_ATTRIBUTE_KINDS,
+  SFX_LEVELS,
+  SFX_MONSTERS,
+} from "./view/sfx-plan";
+export type { SfxCue, SfxEvent, SfxKind, SfxAttributeKind, SfxWave } from "./view/sfx-plan";
+
+export { musicPlan, nextMelodyIndex, MUSIC_MOODS } from "./view/music-plan";
+export type { MusicCue, MusicMood } from "./view/music-plan";

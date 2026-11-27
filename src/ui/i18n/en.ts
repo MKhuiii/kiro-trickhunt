@@ -125,7 +125,7 @@ export const en = {
   "journal.clues.heading": "Warning signs the hunter saw",
   "journal.do.heading": "Do this first",
   "settings.sound.label": "Spooky sound",
-  "settings.sound.hint": "Soft wind and a slow heartbeat. Off by default.",
+  "settings.sound.hint": "Soft music, wind and small sounds when you press things. Off by default.",
 
   // Signal explanations
   "signal.text.otp-request.explain":

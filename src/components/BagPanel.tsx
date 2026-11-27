@@ -125,6 +125,7 @@ export function BagPanel({
         type="button"
         aria-pressed={on}
         onClick={() => onToggle(slot)}
+        data-sfx="toggle"
         className={`flex min-h-11 flex-col items-center gap-1 px-2 py-1 text-base font-semibold ${TEXT} ${
           on ? "" : "opacity-70"
         } ${FOCUS_RING}`}
@@ -170,6 +171,7 @@ export function BagPanel({
             value={text}
             onChange={(e) => onTextChange(e.target.value)}
             onKeyDown={handleTextKeyDown}
+            data-sfx="type"
             aria-describedby="input-text-hint"
             className={`min-h-11 w-full resize-none bg-transparent text-lg leading-8 text-[color:var(--th-ink)] ${FOCUS_RING}`}
           />
@@ -202,6 +204,7 @@ export function BagPanel({
               <button
                 type="button"
                 onClick={() => onFileChange(null)}
+                data-sfx="press"
                 className={`th-text-button ${FOCUS_RING}`}
               >
                 {t(locale, "input.image.remove")}
@@ -221,13 +224,14 @@ export function BagPanel({
       <div className="mt-auto flex flex-wrap items-center gap-6 pt-2">
         <button
           type="submit"
+          data-sfx="submit"
           disabled={!confirmable || busy}
           aria-describedby={!confirmable ? "bag-need-one" : undefined}
           className={`th-seal ${FOCUS_RING}`}
         >
           {t(locale, "input.submit")}
         </button>
-        <button type="button" onClick={onClose} className={`th-text-button ${FOCUS_RING}`}>
+        <button type="button" onClick={onClose} data-sfx="close" className={`th-text-button ${FOCUS_RING}`}>
           {t(locale, "bag.close")}
         </button>
       </div>

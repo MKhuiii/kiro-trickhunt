@@ -34,6 +34,7 @@ export const HunterButton = forwardRef<HTMLButtonElement, HunterButtonProps>(fun
         ref={ref}
         type="button"
         onClick={onOpen}
+        data-sfx="bag"
         aria-label={t(locale, "home.hunter.action")}
         className={`relative z-10 block h-[min(32dvh,22rem)] [@media(max-height:32rem)]:h-[min(28dvh,22rem)] min-h-[2.75rem] w-[min(60%,16rem)] min-w-[2.75rem] cursor-pointer rounded-xl ${FOCUS_RING}`}
       >

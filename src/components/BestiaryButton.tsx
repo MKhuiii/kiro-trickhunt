@@ -21,6 +21,7 @@ export function BestiaryButton({ locale, open, onClick, buttonRef }: BestiaryBut
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={onClick}
+        data-sfx="open"
         className={`pointer-events-auto flex max-h-12 min-h-11 min-w-11 max-w-full items-center gap-2 rounded-xl border-2 border-[var(--th-border)] bg-[var(--th-surface)] px-2 py-0.5 text-left text-base font-semibold leading-tight text-[color:var(--th-text)] ${FOCUS_RING}`}
       >
         <span className="block h-7 w-7 shrink-0" aria-hidden="true">

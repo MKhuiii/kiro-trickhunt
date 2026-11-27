@@ -36,10 +36,15 @@ describe("soundPlan", () => {
 
   it("adds a creak at the bag, a heartbeat while hunting and a swell at the reveal", () => {
     expect(ids(sceneFor({ step: "bag" }))).toEqual(["wind", "creak"]);
-    expect(ids(sceneFor({ step: "hunting", leg: "ruins" }))).toEqual(["wind", "heartbeat"]);
+    expect(ids(sceneFor({ step: "hunting", leg: "ruins" }))).toEqual([
+      "wind",
+      "heartbeat",
+      "footsteps",
+      "whispers",
+    ]);
     expect(ids(sceneFor({ step: "revealed", monster: "generic" }))).toEqual(["wind", "swell"]);
     expect(ids(sceneFor({ step: "home" }))).toEqual(["wind"]);
-    expect(ids(sceneFor({ step: "lost" }))).toEqual(["wind"]);
+    expect(ids(sceneFor({ step: "lost" }))).toEqual(["wind", "toll"]);
   });
 
   it("loops the wind and the heartbeat, and plays creak and swell once", () => {
@@ -68,5 +73,22 @@ describe("soundPlan", () => {
     expect(soundPlan({ phase: "nope" } as never, ON).cues).toEqual([]);
     expect(soundPlan(sceneFor({ step: "home" }), null).cues).toEqual([]);
     expect(soundPlan(sceneFor({ step: "home" }), { sound: "yes" } as never).cues).toEqual([]);
+  });
+});
+
+describe("hunting and lost sounds", () => {
+  it("adds footsteps and whispers that loop while hunting", () => {
+    const cues = soundPlan(sceneFor({ step: "hunting", leg: "swamp" }), ON).cues;
+    for (const id of ["footsteps", "whispers"]) {
+      expect(cues.find((c) => c.id === id)?.loop, id).toBe(true);
+    }
+  });
+
+  it("tolls a bell once when the hunt is lost, softly faded", () => {
+    const toll = soundPlan(sceneFor({ step: "lost" }), ON).cues.find((c) => c.id === "toll");
+    expect(toll?.loop).toBe(false);
+    expect(toll!.gain).toBeLessThanOrEqual(MAX_GAIN);
+    expect(toll!.fadeInS).toBeGreaterThanOrEqual(MIN_FADE_S);
+    expect(toll!.fadeOutS).toBeGreaterThanOrEqual(MIN_FADE_S);
   });
 });

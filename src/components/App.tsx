@@ -48,7 +48,7 @@ import { JournalSheet } from "./JournalSheet";
 import { LostScene } from "./LostScene";
 import { MonsterStage } from "./MonsterStage";
 import { PixiStage } from "./stage/PixiStage";
-import { useAmbientSound } from "./audio/useAmbientSound";
+import { useSound } from "./audio/useSound";
 import { ResultPanel } from "./ResultPanel";
 import { StatusRegion } from "./StatusRegion";
 import type { PreferenceChange } from "./SettingsPanel";
@@ -111,7 +111,7 @@ export function App(): ReactElement {
   const locale: Locale = prefs.language;
 
   // Optional ambient sound: off by default, made only after the first pointer or key press.
-  useAmbientSound(flow.step, prefs.sound);
+  const playSound = useSound(flow.step, prefs.sound);
 
   // Load saved preferences after mount.
   useEffect(() => {
@@ -136,11 +136,12 @@ export function App(): ReactElement {
       const pasted = firstImage(event.clipboardData?.files);
       if (!pasted) return;
       if (!imageOn) dispatch({ kind: "toggle", slot: "image" });
+      playSound({ kind: "upload" });
       setFile(pasted);
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
-  }, [bagOpen, imageOn]);
+  }, [bagOpen, imageOn, playSound]);
 
   reducedMotionRef.current = prefs.reduceMotion || systemPrefersReducedMotion();
 
@@ -188,11 +189,17 @@ export function App(): ReactElement {
     savePreference(getBrowserStorage(), key, value);
   };
 
+  const pickFile = (picked: File | null): void => {
+    if (picked !== null) playSound({ kind: "upload" });
+    setFile(picked);
+  };
+
   const submit = (): void => {
     if (flow.step !== "bag") return;
     const userText = flow.slots.text ? text : "";
     const pickedFile = flow.slots.image ? file : null;
     if (!canConfirm(flow.slots, text, file)) return;
+    playSound({ kind: "submit" });
     const deps: CheckDeps = {
       ingestImage: async (picked, onProgress) => {
         // Loaded only when an image was chosen, so the OCR and QR code stay out of the first load.
@@ -273,6 +280,25 @@ export function App(): ReactElement {
         : null,
     [state, locale],
   );
+
+  // A failed hunt makes one soft error sound. The words on the page say what happened.
+  const failed = state.kind === "failed";
+  useEffect(() => {
+    if (failed) playSound({ kind: "error" });
+  }, [failed, playSound]);
+
+  // The reveal sound depends on the level and the monster. The level text stays the source of truth.
+  const revealLevel = state.kind === "done" ? state.verdict.level : null;
+  const revealMonster = view?.kind === "ready" ? view.monster.id : null;
+  const revealed = flow.step === "revealed";
+  useEffect(() => {
+    if (!revealed || revealLevel === null || revealMonster === null) return;
+    playSound({
+      kind: "reveal",
+      level: revealLevel,
+      monster: revealMonster === "neutral" ? "generic" : revealMonster,
+    });
+  }, [revealed, revealLevel, revealMonster, playSound]);
 
   const cssVars = paletteToCssVars(prefs.highContrast ? HIGH_CONTRAST_PALETTE : NORMAL_PALETTE);
 
@@ -364,7 +390,7 @@ export function App(): ReactElement {
                   busy={state.kind === "working"}
                   onToggle={(slot) => dispatch({ kind: "toggle", slot })}
                   onTextChange={setText}
-                  onFileChange={setFile}
+                  onFileChange={pickFile}
                   onConfirm={submit}
                   onClose={() => dispatch({ kind: "close-bag" })}
                 />

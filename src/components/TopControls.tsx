@@ -48,6 +48,7 @@ export function TopControls({ prefs, locale, onChange }: TopControlsProps): Reac
         <button
           type="button"
           onClick={() => onChange("language", other)}
+          data-sfx="language"
           aria-label={languageLabel}
           title={languageLabel}
           className={`th-chip overflow-hidden ${FOCUS_RING}`}
@@ -58,6 +59,7 @@ export function TopControls({ prefs, locale, onChange }: TopControlsProps): Reac
           type="button"
           aria-pressed={prefs.sound}
           onClick={() => onChange("sound", !prefs.sound)}
+          data-sfx="toggle"
           aria-label={soundLabel}
           title={soundLabel}
           className={`th-chip ${FOCUS_RING}`}
@@ -70,6 +72,7 @@ export function TopControls({ prefs, locale, onChange }: TopControlsProps): Reac
           aria-expanded={open}
           aria-controls="settings-panel"
           onClick={() => setOpen((v) => !v)}
+          data-sfx="toggle"
           aria-label={settingsLabel}
           title={settingsLabel}
           className={`th-chip ${FOCUS_RING}`}
