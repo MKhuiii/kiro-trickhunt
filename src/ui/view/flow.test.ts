@@ -19,13 +19,18 @@ describe("flowReducer table rows", () => {
     expect(flowReducer(at("bag"), { kind: "close-bag" }).step).toBe("home");
   });
 
-  it("bag + toggle flips only that slot", () => {
+  it("bag + toggle selects exactly one slot", () => {
     expect(flowReducer(at("bag"), { kind: "toggle", slot: "text" }).slots).toEqual({
-      text: false,
+      text: true,
       image: false,
     });
     expect(flowReducer(at("bag"), { kind: "toggle", slot: "image" }).slots).toEqual({
-      text: true,
+      text: false,
+      image: true,
+    });
+    const onImage = at("bag", { text: false, image: true });
+    expect(flowReducer(onImage, { kind: "toggle", slot: "image" }).slots).toEqual({
+      text: false,
       image: true,
     });
   });

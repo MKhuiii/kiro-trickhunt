@@ -40,11 +40,12 @@ export function flowReducer(state: FlowState, event: FlowEvent): FlowState {
           return { step: "home", slots: state.slots };
         }
         if (kind === "toggle") {
+          // Exactly one pocket is on: choosing one turns the other off.
           if (event.slot === "text") {
-            return { step: "bag", slots: { ...state.slots, text: !state.slots.text } };
+            return { step: "bag", slots: { text: true, image: false } };
           }
           if (event.slot === "image") {
-            return { step: "bag", slots: { ...state.slots, image: !state.slots.image } };
+            return { step: "bag", slots: { text: false, image: true } };
           }
           return state;
         }
