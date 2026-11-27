@@ -1,43 +1,189 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TrickHunt
 
-## Getting Started
+**Hunt down scams before they hunt you.** TrickHunt helps everyday people check a suspicious message, link, screenshot or QR code, understand *why* it looks like a scam, and know what to do next. Each scam pattern is a monster, so the warning signs are easy to remember.
 
-First, run the development server:
+Available in English and Vietnamese.
+
+## Contents
+
+- [Features](#features)
+- [Design principles](#design-principles)
+- [How it works](#how-it-works)
+- [Getting started](#getting-started)
+- [Configuration](#configuration)
+- [Scripts](#scripts)
+- [Testing](#testing)
+- [Project structure](#project-structure)
+- [The main monsters](#the-main-monsters)
+- [Link creatures](#link-creatures)
+- [Analyze API](#analyze-api)
+- [Link reputation check](#link-reputation-check)
+- [Image and QR input](#image-and-qr-input-browser)
+- [Known limits](#known-limits)
+- [License](#license)
+
+## Features
+
+- **Four kinds of input.** A pasted message, a link, a screenshot (read with OCR) or a QR code image.
+- **Evidence with every result.** A risk level is always shown with a text label, an icon and at least one warning sign, never by color alone.
+- **Plain explanations.** Each warning sign says why it matters, at a reading level suitable for a non-technical adult.
+- **One clear next step.** A short "what to do now" list follows every result.
+- **Monsters as memory aids.** Bank, prize, job bait, authority, investment and romance scams each have their own character, art and sound.
+- **Accessible by design.** Relative font sizes, large-text and high-contrast modes, reduced motion, keyboard use and screen-reader labels.
+- **Optional spooky sound.** Music and effects are generated in the browser with the Web Audio API. There are no audio files, and sound is off by default.
+
+## Design principles
+
+1. **No absolute safety claims.** The word "safe" never appears as a verdict. With no warning signs, TrickHunt says "Nothing detected yet" and reminds you to verify through official channels.
+2. **The LLM does not decide.** The risk score comes from a deterministic noisy-or aggregator. The LLM only adds semantic signals and writes the explanation, so results are testable and explainable.
+3. **Privacy by default.** Nothing a user submits is stored or logged.
+
+## How it works
+
+```
+ message / link / screenshot / QR
+              │
+   browser: OCR (Tesseract.js) and QR decoding (zxing-wasm)
+              │   only extracted text and http(s) links go on
+              ▼
+     POST /api/analyze  (stateless)
+              │
+   rule analyzers  +  optional LLM signals  +  optional link lookup
+              │
+   noisy-or aggregator  →  risk level, monster, evidence, actions
+              ▼
+     the hunter's journal (result page)
+```
+
+The aggregator combines independent signals:
+
+$$P(\text{risk}) = 1 - \prod_{i=1}^{n} (1 - w_i s_i)$$
+
+where `s_i` is the strength of signal `i` and `w_i` its weight. The same input always gives the same score. The LLM may also mark a message as a scam warning, which can lower a `high` result by one step, but only fixed rules decide whether it does.
+
+### Privacy model
+
+- OCR and QR decoding run in the browser. Image bytes never leave the device.
+- The server is stateless. It writes nothing to a database, cache or log that contains user input.
+- The LLM receives only extracted text or a URL, with no user identifier or session data.
+- The one exception is the optional link lookup, which sends only a 4-byte hash prefix of each link. See [Link reputation check](#link-reputation-check).
+- Browser storage holds UI preferences only (language, text size, motion, contrast, sound).
+
+### Stack
+
+| Layer | Choice |
+|---|---|
+| Framework | Next.js 15 (App Router), React 19 |
+| Language | TypeScript, strict mode |
+| Styling | Tailwind CSS 4 |
+| Validation | Zod |
+| OCR and QR | Tesseract.js 7.0.0, zxing-wasm 3.1.6 (browser, WASM) |
+| Scene | Original inline SVG, with PixiJS 8.23.0 for atmosphere, loaded after the first screen |
+| Sound | Web Audio API, generated in the browser |
+| Tests | Vitest, fast-check, Playwright |
+| Deploy | Vercel |
+
+## Getting started
+
+**Requirements:** Node.js and npm. The project is developed on Node.js 22.
 
 ```bash
+npm install
+cp .env.example .env.local   # optional: add an LLM key and a link lookup key
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+TrickHunt runs without any key. Without an LLM it is rules-only, and without a lookup key it skips the link check. `npm run dev` and `npm run build` first copy the OCR and QR assets into `public/` (see [Self-hosted assets](#self-hosted-assets)).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Configuration
 
-## LLM Smoke Test
+Set these in `.env.local` (see `.env.example`). They are read on the server only, and none is exposed to the browser.
 
-TrickHunt can use an OpenAI-compatible LLM to add semantic signals. To check that your provider settings work:
+| Variable | Purpose |
+|---|---|
+| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL` | An OpenAI-compatible LLM provider. Optional. |
+| `LLM_MAX_OUTPUT_TOKENS`, `LLM_TIMEOUT_MS` | LLM response size and timeout. |
+| `RATE_LIMIT_PER_MINUTE`, `LLM_CALLS_PER_MINUTE`, `LLM_CALLS_PER_DAY` | Limits, see [Limits](#limits). |
+| `LINK_REPUTATION_API_KEY` and related | Link lookup, see [Settings](#settings). |
 
-1. Copy `.env.example` to `.env` and fill in your own values (key, model, base URL). Never commit `.env`.
-2. Run the smoke script:
+Never commit `.env` or `.env.local`.
+
+### LLM smoke test
+
+To check that your provider settings work:
 
 ```bash
-npx tsx --env-file=.env scripts/smoke-llm.ts
+npx tsx --env-file=.env.local scripts/smoke-llm.ts
 ```
 
-**Warning:** this makes one real request to the configured provider. The request uses a fixed, harmless sample text, not user content. It may use a small amount of your provider quota.
+**Warning:** this makes one real request to the configured provider with a fixed, harmless sample text. It may use a small amount of your quota. The script prints only a status, an optional reason and signal ids. It never prints the sample, the raw response or your key.
 
-The script prints only a status, an optional reason and signal ids. It never prints the sample, the raw response or your key.
+If the key, model or base URL is missing or invalid, the app runs rules-only and the script prints `rules-only (no LLM configured)`. This is a normal state, not an error. To switch provider, change the environment variables. No code change is needed.
 
-If the key, model or base URL is missing or invalid, the app runs rules-only, without an LLM. In that case the script prints `rules-only (no LLM configured)`. This is a normal state, not an error.
+## Scripts
 
-To switch provider, change the environment variables in `.env` (`LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL`). No code changes are needed.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the dev server (copies browser assets first). |
+| `npm run build` | Build for production. |
+| `npm start` | Serve the production build. |
+| `npm run lint` | Run ESLint. |
+| `npm test` | Run the unit, integration and property tests once. |
+| `npm run e2e` | Run the Playwright end-to-end tests. |
+| `npm run prepare:assets` | Copy the OCR and QR assets into `public/`. |
+| `npm run probe:messages` | Run the message probe set against the pipeline. |
+
+## Testing
+
+- **Unit and integration:** Vitest (`npm test`).
+- **Property-based:** fast-check, in `*.property.test.ts` files. A failing property test blocks a merge like any other.
+- **End to end:** Playwright, in three viewports (375×667, 768×1024 and 1440×900).
+
+Measure detection quality with:
+
+```bash
+npm run probe:messages -- --set quality
+```
+
+## Project structure
+
+```
+src/
+  core/         pure engine: Signal, Aggregator, Analyzer interface (no framework imports)
+  analyzers/    concrete analyzers: text, URL and semantic (LLM)
+  pipeline/     orchestration, monster selection, verdict, evaluation sets
+  server/       API support, LLM client and link reputation adapter
+  client/       browser ingest: image decoding, OCR and QR
+  ui/           dictionaries (en, vi), view models and pure flow logic
+  components/   React components, SVG art, stage (PixiJS) and audio
+  app/          Next.js pages and the /api/analyze route
+.kiro/
+  specs/        requirements, design and tasks for each feature
+  steering/     project rules: privacy, product, UI and wording
+```
+
+Features are specified before they are built. Each folder in `.kiro/specs/` holds the requirements, design and task list for one feature.
+
+## The main monsters
+
+Each kind of scam has one main monster. The result shows the monster that best matches the evidence. The monster is a memory aid, not a verdict. When no specific monster fits, a general one is shown.
+
+| Monster | Scam pattern |
+|---|---|
+| Bank Ghost | Fake bank or account messages that ask for a code, password or card number |
+| Gift Vampire | Prizes and gifts that ask for a fee or your details |
+| Job Zombie | Easy, high-pay job offers that ask for a deposit or a move to another chat app |
+| Authority Banshee | Threats of arrest or fines from a supposed officer or office |
+| Profit Goblin | Investment pitches that promise big profits and ask for a deposit first |
+| Heart Wraith | Romance scams that build trust first and then ask for money |
+
+## Link creatures
+
+Each suspicious trait in a link gets a small creature on the result card. For example, the Doppelganger marks a name that is very close to a well-known brand. Creatures only help you read the evidence. They never change the risk level, the score or the main monster.
+
+TrickHunt never opens, visits or tests a link, so it cannot tell whether a link exists, where it leads or whether the page behind it is genuine. It only looks at the characters of the link.
 
 ## Analyze API
 
@@ -68,7 +214,7 @@ At least one non-blank `text` or a non-empty `urls` is required. A body with onl
 
 ### Response
 
-A `200` returns the pipeline `Verdict` and a `meta` object. Field names in `verdict` follow the `Verdict` type in `src/pipeline/verdict.ts`; the example is shortened.
+A `200` returns the pipeline `Verdict` and a `meta` object. Field names in `verdict` follow the `Verdict` type in `src/pipeline/verdict.ts`. The example is shortened.
 
 ```json
 {
@@ -90,10 +236,12 @@ A `200` returns the pipeline `Verdict` and a `meta` object. Field names in `verd
 
 `meta.semanticMode` tells you how the LLM was handled:
 
-- `used`: an LLM is configured and the pipeline really called it. It does not promise the LLM answered successfully; see `verdict.semantic` for that.
-- `budget-exhausted`: an LLM is configured, the pipeline tried to call it, and the call budget was spent. You still get a rule-based verdict.
-- `not-configured`: no LLM is configured. You get a rule-based verdict.
-- `skipped`: an LLM is configured, but the pipeline never called it (for example, only URLs were sent, the text was blank, or the rules already found a critical level). No budget is used.
+| Value | Meaning |
+|---|---|
+| `used` | An LLM is configured and the pipeline really called it. It does not promise the LLM answered successfully. See `verdict.semantic` for that. |
+| `budget-exhausted` | An LLM is configured, the pipeline tried to call it, and the call budget was spent. You still get a rule-based verdict. |
+| `not-configured` | No LLM is configured. You get a rule-based verdict. |
+| `skipped` | An LLM is configured, but the pipeline never called it (for example, only URLs were sent, the text was blank, or the rules already found a critical level). No budget is used. |
 
 **Lazy budget.** The LLM budget is spent only when the LLM is really called, not at the start of a request. Requests that never reach the LLM do not use up the quota.
 
@@ -106,7 +254,7 @@ Errors always have the body `{ "error": { "code": "<code>" } }` with no message 
 | 400 | `invalid-input` | Bad JSON or UTF-8, unknown keys, wrong types, `locale` other than `"vi"` or `"en"`, limits exceeded, or no text and no URLs |
 | 413 | `payload-too-large` | Body larger than 150 KiB (declared or actual) |
 | 415 | `invalid-content-type` | Not `application/json` |
-| 429 | `rate-limited` | Too many requests; see the `Retry-After` header (seconds) |
+| 429 | `rate-limited` | Too many requests. See the `Retry-After` header (seconds) |
 | 500 | `internal-error` | Any unexpected failure |
 
 Other methods get `405` from Next.js. Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. No CORS headers are sent, so other origins cannot read responses from a browser.
@@ -131,9 +279,9 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:3000/api/analyze" `
 | `LLM_CALLS_PER_MINUTE` | 4 | 0 to 60 | LLM calls per minute, all clients |
 | `LLM_CALLS_PER_DAY` | 200 | 0 to 10000 | LLM calls per 24 hours, all clients |
 
-Set these in `.env` (see `.env.example`). Missing or invalid values fall back to the default; out-of-range values are clamped. A value of `0` for an LLM limit turns the LLM off (`budget-exhausted` whenever the pipeline would call it). Body and field size limits are fixed constants, not settings.
+Missing or invalid values fall back to the default, and out-of-range values are clamped. A value of `0` for an LLM limit turns the LLM off (`budget-exhausted` whenever the pipeline would call it). Body and field size limits are fixed constants, not settings.
 
-**Best effort only.** The rate limiter and the LLM budget live in memory, per server instance. On serverless platforms each warm instance has its own counters, and a cold start resets them, so the real total can be higher than the configured numbers. The client is identified by the first `x-forwarded-for` entry, which is only trustworthy behind a proxy that sets it (Vercel does). Keep the LLM defaults below your provider quota; the provider limit is the final backstop.
+**Best effort only.** The rate limiter and the LLM budget live in memory, per server instance. On serverless platforms each warm instance has its own counters, and a cold start resets them, so the real total can be higher than the configured numbers. The client is identified by the first `x-forwarded-for` entry, which is only trustworthy behind a proxy that sets it (Vercel does). Keep the LLM defaults below your provider quota. The provider limit is the final backstop.
 
 **Rules-only fallback.** If the LLM is not configured, the budget is spent, or the provider fails or times out, the API still answers with the rule-based verdict. This is a normal state, not an error.
 
@@ -170,7 +318,7 @@ Send `"checkLinks": true` in the `POST /api/analyze` body to ask for the lookup.
 
 ### Settings
 
-Set these in `.env` (see `.env.example`). They are read on the server only. Missing or invalid values fall back to the default, and out-of-range values are clamped.
+Read on the server only. Missing or invalid values fall back to the default, and out-of-range values are clamped.
 
 | Variable | Default | Bounds | Purpose |
 |---|---|---|---|
@@ -185,14 +333,14 @@ The Safe Browsing API is free for non-commercial use only. Keep TrickHunt non-co
 
 ## Image and QR input (browser)
 
-TrickHunt can read a screenshot or a QR code image. All image work happens in your browser. Code lives in `src/client/ingest/`.
+TrickHunt can read a screenshot or a QR code image. All image work happens in your browser. The code lives in `src/client/ingest/`.
 
 ### What runs where
 
 | Where | What |
 |---|---|
 | Browser | Decode the file, redraw it through a canvas (drops metadata, downscales), read the QR code with [`zxing-wasm`](https://www.npmjs.com/package/zxing-wasm), and run OCR with [`tesseract.js`](https://www.npmjs.com/package/tesseract.js) in Vietnamese and English (`vie`, `eng`) |
-| Server | `POST /api/analyze` whose body carries `text`, `urls` and an optional `locale` (`"vi"` or `"en"`), never image data (see [Analyze API](#analyze-api)) |
+| Server | `POST /api/analyze` whose body carries `text`, `urls` and an optional `locale`, never image data (see [Analyze API](#analyze-api)) |
 
 ### Privacy
 
@@ -212,10 +360,6 @@ TrickHunt can read a screenshot or a QR code image. All image work happens in yo
 
 The OCR worker, OCR engine, language data and QR wasm are served from this app, not from a CDN. They are copied from `node_modules` into `public/tesseract/` and `public/zxing/` by `npm run prepare:assets`. The `predev` and `prebuild` scripts run it, so `npm run dev` and `npm run build` do it for you. The script skips files that already match and stops with an error if a source is missing or a hash differs. The generated folders are git-ignored.
 
-```powershell
-npm run prepare:assets
-```
-
 ### First-use download
 
 The first scan downloads the assets for the feature it uses. Sizes are gzip estimates measured locally, and your host may compress differently.
@@ -227,52 +371,37 @@ The first scan downloads the assets for the feature it uses. Sizes are gzip esti
 
 ### Licenses
 
-Licenses and sources of the shipped components are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) at the repository root. License files are also copied next to the assets.
+Licenses and sources of the shipped components are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). License files are also copied next to the assets.
 
 ### The `/try` page
 
 `/try` is a temporary developer page for checking this flow in a real browser. It is not linked from other pages and will be replaced by the real UI.
 
-## Link creatures
-
-Each suspicious trait in a link gets a small creature on the result card. For example, the Doppelganger marks a name that is very close to a well-known brand. Creatures only help you read the evidence. They never change the risk level, the score or the main monster. TrickHunt never opens, visits or tests a link, so it cannot tell whether a link exists, where it leads or whether the page behind it is genuine. It only looks at the characters of the link.
-
-## The main monsters
-
-Each kind of scam has one main monster. The result card shows the monster that best matches the evidence. The monster is a memory aid, not a verdict.
-
-| Monster | Scam pattern |
-|---|---|
-| Bank Ghost | Fake bank or account messages that ask for a code, password or card number |
-| Gift Vampire | Prizes and gifts that ask for a fee or your details |
-| Job Zombie | Easy, high-pay job offers that ask for a deposit or a move to another chat app |
-| Authority Banshee | Threats of arrest or fines from a supposed officer or office |
-| Profit Goblin | Investment pitches that promise big profits and ask for a deposit first |
-| Heart Wraith | Romance scams that build trust first and then ask for money |
-
 ## Known limits
 
-- **Rules-only mode misses new wording.** Without the AI layer, TrickHunt checks messages against a fixed set of known warning phrases. It often misses scam wording it has not seen before. The AI layer is needed to catch those. A result of "Nothing detected yet" only means the rules found no warning signs. It is not a guarantee about the message.
-- **The evaluation set is not an accuracy estimate.** The 75 sample messages (26 scam, 49 benign) were used to tune the rules. The rules were adjusted until they handled these samples well, so good results on them do not show how the rules will do on new messages.
-- **Rules alone have low recall on unfamiliar wording.** The phrase rules for the Profit Goblin and Heart Wraith only catch wording close to what they already know.
-- **The AI layer carries most of the detection for investment and romance scams.** Without it, many of these messages get no signal. With it, results still depend on the AI provider and are not guaranteed.
-- **The 20 `nm-` samples are not an accuracy estimate.** They were used to tune the new phrases, so good results on them say little about new messages.
-- **The 14 `mc-` confusion samples are not an accuracy estimate either.** They were used to tune the monster choice between similar scam types. When the AI layer returns only one warning sign, or none, the result can stay on the general monster even when the message matches a specific one. The AI layer is not deterministic, so two runs on the same message can differ.
-- **Reworded and softened scams are mostly found by the AI layer.** On the quality set (96 messages), the rules alone notice 10 of 48 scams that are worded the usual way, reworded to avoid known phrases, or softened. With a real LLM one run noticed 36 of 48. A bank scam that only the AI layer sees can be shown as the Authority Banshee instead of the Bank Ghost. Run `npm run probe:messages -- --set quality` to measure it. Details are in `docs/probe-reports/message-probe-2026-11-22-quality-analysis.md`.
+TrickHunt is a helper, not a guarantee. A result of "Nothing detected yet" means only that the checks found no warning signs.
+
+**Detection**
+
+- **Rules-only mode misses new wording.** Without the AI layer, TrickHunt checks messages against a fixed set of known warning phrases. It often misses scam wording it has not seen before.
+- **The AI layer carries most of the detection for investment and romance scams.** The phrase rules for the Profit Goblin and Heart Wraith only catch wording close to what they already know. Without the AI layer, many of these messages get no signal. With it, results still depend on the AI provider and are not guaranteed. The AI layer is not deterministic, so two runs on the same message can differ.
+- **Reworded and softened scams are mostly found by the AI layer.** On the quality set (96 messages), the rules alone notice 10 of 48 scams that are worded the usual way, reworded to avoid known phrases, or softened. With a real LLM, one run noticed 36 of 48. A bank scam that only the AI layer sees can be shown as the Authority Banshee instead of the Bank Ghost. Details are in `docs/probe-reports/message-probe-2026-11-22-quality-analysis.md`.
+- **Similar scam types can be confused.** When the AI layer returns only one warning sign, or none, the result can stay on the general monster even when the message matches a specific one.
+
+**Evaluation sets**
+
+None of the sets below is an accuracy estimate. The rules were tuned against them, so good results on them say little about new messages.
+
+- The 75 sample messages (26 scam, 49 benign) used to tune the rules.
+- The 20 `nm-` samples used to tune the Profit Goblin and Heart Wraith phrases.
+- The 14 `mc-` confusion samples used to tune the choice between similar scam types.
+
+**Links**
+
 - **Link creatures can be dodged, and can appear on honest links.** A name three edits from a brand, a shortener that is not on the list, and login words in the query string are not reported. Links with a non-Latin host, a home router address, or a country second level such as `co.uk` do get a creature. Creatures only describe the characters of a link and never prove that it is bad or good.
-- **Accepted recall losses: currently none.** Every scam sample in the set still reaches at least its expected risk level. Two scam samples moved from `critical` to `high`. They still meet their minimum level, so they are not counted as losses.
 
-## Learn More
+**Accepted recall losses:** currently none. Every scam sample in the set still reaches at least its expected risk level. Two scam samples moved from `critical` to `high`. They still meet their minimum level, so they are not counted as losses.
 
-To learn more about Next.js, take a look at the following resources:
+## License
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+TrickHunt is released under the [Apache License 2.0](LICENSE). Third-party components are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
